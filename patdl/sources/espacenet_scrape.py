@@ -42,6 +42,15 @@ def _session() -> cffi_requests.Session:
     cf = os.environ.get("ESPACENET_CF_CLEARANCE", "").strip()
     if cf:
         s.cookies.set("cf_clearance", cf, domain=".espacenet.com")
+        # cf_clearance is bound to the User-Agent that solved the challenge.
+        # If the user harvested it from their browser, replay that exact UA or
+        # Cloudflare rejects the cookie on a UA mismatch (the "holy trinity":
+        # IP + UA + TLS). IP must also match — works only if this process shares
+        # the harvesting browser's egress IP (same WSL host) and the impersonated
+        # TLS matches that Chrome.
+        ua = os.environ.get("ESPACENET_UA", "").strip()
+        if ua:
+            s.headers["User-Agent"] = ua
     return s
 
 
@@ -61,10 +70,12 @@ def fetch(ref: PubRef, out_dir: Path) -> FetchResult:
     r = s.get(info_url, headers={"Accept": "application/json",
                                  "Referer": f"{BASE}/patent/"}, timeout=30)
     if _is_cf_challenge(r):
-        hint = ("set ESPACENET_CF_CLEARANCE from your browser "
-                "(DevTools > Application > Cookies > cf_clearance on worldwide.espacenet.com)"
+        hint = ("set ESPACENET_CF_CLEARANCE (+ ESPACENET_UA = the same browser's User-Agent) "
+                "from your browser (DevTools > Application > Cookies > cf_clearance on "
+                "worldwide.espacenet.com); the cookie is bound to that browser's UA/IP/TLS"
                 if not os.environ.get("ESPACENET_CF_CLEARANCE")
-                else "cf_clearance cookie was rejected/expired — harvest a fresh one")
+                else "cf_clearance rejected/expired — harvest a fresh one and set ESPACENET_UA "
+                     "to the SAME browser's User-Agent (cookie is bound to UA+IP+TLS)")
         raise SourceError(f"Espacenet Cloudflare challenge not passed (tried: {', '.join(tried)}); {hint}")
     if r.status_code == 404:
         raise SourceError(f"Espacenet has no images for {ref.pn}")

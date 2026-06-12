@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>patdl — patent PDF downloader</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background:#14171c; color:#e6e6e6;
+         max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.3rem; } h1 span { color:#7aa2f7; }
+  textarea { width:100%; min-height:7rem; background:#1d2129; color:#e6e6e6;
+             border:1px solid #333a45; border-radius:8px; padding:.7rem; font-size:1rem;
+             font-family: ui-monospace, monospace; box-sizing: border-box; }
+  button { margin-top:.7rem; background:#7aa2f7; color:#14171c; border:none; font-weight:600;
+           padding:.6rem 1.4rem; border-radius:8px; font-size:1rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .doc { background:#1d2129; border:1px solid #333a45; border-radius:8px;
+         padding: .8rem 1rem; margin-top:1rem; }
+  .doc.ok { border-color:#3fb950; } .doc.fail { border-color:#f85149; }
+  .doc h3 { margin:0 0 .3rem; font-size:1.05rem; }
+  .doc a { color:#7aa2f7; font-weight:600; }
+  .attempts { font-family: ui-monospace, monospace; font-size:.8rem; color:#9aa3b2;
+              margin:.4rem 0 0; white-space:pre-wrap; }
+  .hint { color:#9aa3b2; font-size:.85rem; }
+  #status { margin-top:.8rem; color:#9aa3b2; }
+</style>
+</head>
+<body>
+<h1><span>patdl</span> — Espacenet original-document downloader</h1>
+<p class="hint">Paste publication numbers (e.g. <code>CN120638382A</code>) or full Espacenet URLs —
+one per line or space-separated. Each document is fetched page-by-page and merged into a single PDF.</p>
+<textarea id="ids" placeholder="CN120638382A
+https://worldwide.espacenet.com/patent/search/family/096974018/publication/CN120638382A?q=pn%3DCN120638382A"></textarea>
+<br>
+<button id="go">Download PDFs</button>
+<div id="status"></div>
+<div id="results"></div>
+<script>
+const btn = document.getElementById('go');
+btn.onclick = async () => {
+  const ids = document.getElementById('ids').value.trim();
+  if (!ids) return;
+  btn.disabled = true;
+  document.getElementById('status').textContent =
+    'Fetching… page-by-page download can take a minute per document.';
+  document.getElementById('results').innerHTML = '';
+  try {
+    const r = await fetch('/api/download', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ids}),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || r.statusText);
+    document.getElementById('status').textContent = '';
+    for (const d of data.docs) {
+      const div = document.createElement('div');
+      div.className = 'doc ' + (d.ok ? 'ok' : 'fail');
+      div.innerHTML = d.ok
+        ? `<h3>✅ ${d.pn} — ${d.pages} pages <small>(via ${d.source})</small></h3>
+           <a href="${d.file}" download>⬇ ${d.pn}.pdf</a>`
+        : `<h3>❌ ${d.pn} — failed</h3>`;
+      const att = document.createElement('div');
+      att.className = 'attempts';
+      att.textContent = d.attempts.join('\n');
+      div.appendChild(att);
+      document.getElementById('results').appendChild(div);
+    }
+  } catch (e) {
+    document.getElementById('status').textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
